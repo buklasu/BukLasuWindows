@@ -1,0 +1,232 @@
+-- The invisible edges and the title strip that the mouse can grab.
+local _, ns = ...
+
+local EDGE, CORNER = 8, 18 -- on-screen thickness, whatever the window's scale
+local COLOR = { 1, 0.89, 0.63 }
+
+local function Cursor()
+	local x, y = GetCursorPosition()
+	local s = UIParent:GetEffectiveScale()
+	return x / s, y / s
+end
+
+local function StopDrag(frame)
+	local info = ns.windows[frame]
+	if not info.dragging then return end
+	info.dragging = nil
+	info.ui:SetScript("OnUpdate", nil)
+	if ns.OffhandActive() then ns.OffhandDragEnd(frame, info.moved) end
+	info.moved = nil
+	ns.Apply(frame)
+	ns.Glow(frame, info.hover)
+	info.text:Hide()
+end
+
+-- Remember where the window stands before the first change.
+local function Begin(frame)
+	if ns.Locked(frame) then
+		UIErrorsFrame:AddMessage("This window can be changed after combat.", 1, 0.3, 0.3)
+		return
+	end
+	local x, y, ratio = ns.GetTopLeft(frame)
+	if not x then return end
+	local cx, cy = Cursor()
+	return { x = x, y = y, cx = cx, cy = cy, ratio = ratio, w = frame:GetWidth() * ratio, h = frame:GetHeight() * ratio }
+end
+
+local function Place(frame, x, y)
+	local info = ns.windows[frame]
+	info.moved = true
+	if ns.OffhandActive() then
+		ns.Apply(frame)
+		info.busy = true
+		ns.PlaceAt(frame, x, y)
+		info.busy = false
+	else
+		local saved = ns.Saved(info.name)
+		saved.x, saved.y = x, y
+		ns.Apply(frame)
+	end
+	info.text:SetFormattedText("%d%%", info.shown * 100 + 0.5)
+end
+
+local function StartDrag(frame, step)
+	local info = ns.windows[frame]
+	info.dragging = true
+	if ns.OffhandActive() then ns.OffhandDragBegin(frame) end
+	info.ui:SetScript("OnUpdate", function()
+		if ns.Locked(frame) or not IsMouseButtonDown("LeftButton") then StopDrag(frame) return end
+		step()
+	end)
+end
+
+local function StartMove(frame)
+	local o = Begin(frame)
+	if not o then return end
+	StartDrag(frame, function()
+		local cx, cy = Cursor()
+		-- A plain click must not pin the window.
+		if o.moved or math.abs(cx - o.cx) + math.abs(cy - o.cy) > 3 then
+			o.moved = true
+			Place(frame, o.x + cx - o.cx, o.y + cy - o.cy)
+		end
+	end)
+end
+
+-- dx, dy: which side is pulled (-1 left/bottom, 1 right/top, 0 none).
+local function StartResize(frame, dx, dy)
+	local o = Begin(frame)
+	if not o then return end
+	local info = ns.windows[frame]
+	local saved = ns.Saved(info.name)
+	local from = info.shown or 1
+	info.text:Show()
+	info.text:SetFormattedText("%d%%", from * 100 + 0.5)
+	StartDrag(frame, function()
+		local cx, cy = Cursor()
+		if not o.moved and math.abs(cx - o.cx) + math.abs(cy - o.cy) <= 3 then return end
+		o.moved = true
+		local px, py = dx * (cx - o.cx) / o.w, dy * (cy - o.cy) / o.h
+		local grow = (dx ~= 0 and dy ~= 0) and (px + py) / 2 or (px + py)
+		local scale = ns.FitScale(frame, from * (1 + grow))
+		saved.scale = scale / ns.db.size
+		-- The opposite side stays where it is.
+		local k = scale / from
+		Place(frame, dx < 0 and o.x + o.w * (1 - k) or o.x, dy > 0 and o.y - o.h * (1 - k) or o.y)
+	end)
+end
+
+local function ResetScale(frame)
+	if ns.Locked(frame) then return end
+	local saved = ns.Saved(ns.windows[frame].name)
+	saved.scale = 1 / ns.db.size
+	ns.Apply(frame)
+end
+
+function ns.Glow(frame, on)
+	local info = ns.windows[frame]
+	local alpha = (on or info.dragging or ns.db.edge) and 1 or 0
+	for _, line in ipairs(info.lines) do line:SetAlpha(alpha * 0.45) end
+	for _, dot in ipairs(info.dots) do dot:SetAlpha(alpha * 0.8) end
+end
+
+local SIDES = {
+	{ 0, 1 }, { 0, -1 }, { -1, 0 }, { 1, 0 },
+	{ -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 },
+}
+
+function ns.CreateHandles(frame)
+	local info = ns.windows[frame]
+	local ui = CreateFrame("Frame", nil, frame)
+	ui.ignoreInLayout = true
+	ui:SetAttribute("nodeignore", true) -- keep the ConsolePort cursor off it
+	-- Old style windows have empty space around the art; the hit rect skips it.
+	local l, r, t, b = frame:GetHitRectInsets()
+	ui:SetPoint("TOPLEFT", l or 0, -(t or 0))
+	ui:SetPoint("BOTTOMRIGHT", -(r or 0), b or 0)
+	info.ui, info.grips, info.lines, info.dots = ui, {}, {}, {}
+
+	local function Texture(alpha)
+		local tex = ui:CreateTexture(nil, "OVERLAY")
+		tex:SetColorTexture(COLOR[1], COLOR[2], COLOR[3], 1)
+		tex:SetAlpha(alpha)
+		return tex
+	end
+	for i = 1, 4 do info.lines[i] = Texture(0) end
+	for i = 1, 3 do info.dots[i] = Texture(0) end
+	info.lines[1]:SetPoint("TOPLEFT") info.lines[1]:SetPoint("TOPRIGHT")
+	info.lines[2]:SetPoint("BOTTOMLEFT") info.lines[2]:SetPoint("BOTTOMRIGHT")
+	info.lines[3]:SetPoint("TOPLEFT") info.lines[3]:SetPoint("BOTTOMLEFT")
+	info.lines[4]:SetPoint("TOPRIGHT") info.lines[4]:SetPoint("BOTTOMRIGHT")
+
+	info.text = ui:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	info.text:SetPoint("BOTTOM", 0, 14)
+	info.text:Hide()
+
+	-- With Offhand the window keeps Offhand's own title grip.
+	if not ns.OffhandActive() then
+	local title = CreateFrame("Frame", nil, ui)
+	title:SetAttribute("nodeignore", true)
+	title:SetPoint("TOPLEFT", 60, 0)
+	title:SetPoint("TOPRIGHT", -32, 0)
+	title:SetHeight(22)
+	title:EnableMouse(true)
+	title:SetScript("OnMouseDown", function(_, button)
+		if button == "LeftButton" then StartMove(frame) end
+	end)
+	title:SetScript("OnMouseUp", function(_, button)
+		if button == "RightButton" then ns.ToggleSettings() else StopDrag(frame) end
+	end)
+	info.title = title
+	end
+
+	for i, side in ipairs(SIDES) do
+		local dx, dy = side[1], side[2]
+		local grip = CreateFrame("Frame", nil, ui)
+		grip:SetAttribute("nodeignore", true)
+		grip.dx, grip.dy = dx, dy
+		grip:EnableMouse(true)
+		grip:SetScript("OnEnter", function() info.hover = true ns.Glow(frame, true) end)
+		grip:SetScript("OnLeave", function() info.hover = false ns.Glow(frame, false) end)
+		grip:SetScript("OnMouseDown", function(self, button)
+			if button ~= "LeftButton" then return end
+			local now = GetTime()
+			if self.last and now - self.last < 0.35 then
+				self.last = nil
+				ResetScale(frame)
+				return
+			end
+			self.last = now
+			StartResize(frame, dx, dy)
+		end)
+		grip:SetScript("OnMouseUp", function() StopDrag(frame) end)
+		info.grips[i] = grip
+	end
+
+	ui:SetScript("OnHide", function()
+		info.hover = false
+		StopDrag(frame)
+	end)
+	ns.UpdateHandles(frame)
+end
+
+function ns.UpdateHandles(frame)
+	local info = ns.windows[frame]
+	local ui = info.ui
+	local px = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+	local level = math.min(frame:GetFrameLevel() + 600, 9000)
+	ui:SetFrameLevel(level)
+	if info.title then info.title:SetFrameLevel(level + 1) end
+
+	for _, grip in ipairs(info.grips) do
+		local dx, dy = grip.dx, grip.dy
+		local corner = dx ~= 0 and dy ~= 0
+		local size = (corner and CORNER or EDGE) * px
+		grip:SetFrameLevel(level + (corner and 3 or 2))
+		grip:ClearAllPoints()
+		if corner then
+			grip:SetSize(size, size)
+			grip:SetPoint("CENTER", ui, (dy > 0 and "TOP" or "BOTTOM") .. (dx > 0 and "RIGHT" or "LEFT"))
+		elseif dx ~= 0 then
+			local side = dx > 0 and "RIGHT" or "LEFT"
+			grip:SetWidth(size)
+			grip:SetPoint("TOP", ui, "TOP" .. side)
+			grip:SetPoint("BOTTOM", ui, "BOTTOM" .. side)
+		else
+			local side = dy > 0 and "TOP" or "BOTTOM"
+			grip:SetHeight(size)
+			grip:SetPoint("LEFT", ui, side .. "LEFT")
+			grip:SetPoint("RIGHT", ui, side .. "RIGHT")
+		end
+	end
+
+	for i, line in ipairs(info.lines) do
+		if i <= 2 then line:SetHeight(px) else line:SetWidth(px) end
+	end
+	for i, dot in ipairs(info.dots) do
+		dot:SetSize(2 * px, 2 * px)
+		dot:ClearAllPoints()
+		dot:SetPoint("BOTTOMRIGHT", (i == 2 and -9 or -4) * px, (i == 3 and 9 or 4) * px)
+	end
+	ns.Glow(frame, info.hover)
+end

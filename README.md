@@ -1,0 +1,9 @@
+# BukLasu Windows
+
+World of Warcraft (WoW Forever) addon: resize game windows by pulling any edge, move them by the title bar, and make text bigger and clearer. Works on PC and Steam Deck.
+
+- Pull an edge or a corner to resize; double-click an edge to go back to 100%.
+- `/bw` opens the settings: window size, font size, font, outline.
+- Works together with Offhand, which then handles the window positions.
+
+The font in `fonts/` is Fira Sans Condensed (SIL Open Font License, see `fonts/OFL.txt`).
