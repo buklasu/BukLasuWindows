@@ -37,5 +37,14 @@ local function Write(frame, what, ...)
 end
 
 function ns.Log(frame, what, ...)
-	if log then pcall(Write, frame, what, ...) end
+	if not log then return end
+	local ok, err = pcall(Write, frame, what, ...)
+	if not ok then log.error = tostring(err) end
+end
+
+-- Which windows the addon has picked up this session.
+function ns.LogManaged(name)
+	if not log then return end
+	log.managed = log.managed or {}
+	log.managed[name] = true
 end

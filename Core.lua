@@ -18,6 +18,7 @@ local SKIP = {
 local KNOWN = {
 	"CharacterFrame", "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame",
 	"SpellBookFrame", "SkillFrame", "ProfessionsFrame", "ProfessionsBookFrame",
+	"LFGParentFrame", -- Looking for Group
 }
 
 local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false }
@@ -137,6 +138,7 @@ function ns.Manage(frame)
 
 	ns.windows[frame] = { base = frame:GetScale(), name = name }
 	ns.CreateHandles(frame)
+	ns.LogManaged(name)
 	frame:HookScript("OnShow", ns.Apply)
 	-- The game puts its panels back in place now and then; ours wins once the user moved one.
 	hooksecurefunc(frame, "SetScale", function(self, scale)
