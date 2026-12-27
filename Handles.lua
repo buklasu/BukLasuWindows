@@ -122,6 +122,8 @@ function ns.CreateHandles(frame)
 	ui:SetAttribute("nodeignore", true) -- keep the ConsolePort cursor off it
 	-- Old style windows have empty space around the art; the hit rect skips it.
 	local l, r, t, b = frame:GetHitRectInsets()
+	-- Looking for Group still reports its old, smaller outline; its art fills the whole frame.
+	if info.name == "LFGParentFrame" then l, r, t, b = 0, 0, 0, 0 end
 	ui:SetPoint("TOPLEFT", l or 0, -(t or 0))
 	ui:SetPoint("BOTTOMRIGHT", -(r or 0), b or 0)
 	info.ui, info.grips, info.lines, info.dots = ui, {}, {}, {}

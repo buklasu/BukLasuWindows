@@ -103,7 +103,7 @@ local function Create()
 	end }
 
 	Check("Text outline", -160, "outline", ns.ApplyFonts)
-	Check("Always show edge", -196, "edge", function()
+	Check("Show edges", -196, "edge", function()
 		for frame in pairs(ns.windows) do ns.Glow(frame) end
 	end)
 
