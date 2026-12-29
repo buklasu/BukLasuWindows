@@ -21,7 +21,7 @@ local KNOWN = {
 	"LFGParentFrame", -- Looking for Group
 }
 
-local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false }
+local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false, tip = 0.7, tipArt = true }
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 ns.clamp = clamp
@@ -39,7 +39,10 @@ function ns.Locked(frame)
 end
 
 function ns.UserScale(frame)
-	local saved = ns.db.windows[ns.windows[frame].name]
+	local info = ns.windows[frame]
+	local saved = ns.db.windows[info.name]
+	-- The item window follows the item window size, not the one for game windows.
+	if info.tip then return saved and saved.scale or ns.db.tip end
 	return (saved and saved.scale or 1) * ns.db.size
 end
 
@@ -98,16 +101,24 @@ function ns.Apply(frame)
 	if rescaled then frame:SetScale(info.base * scale) end
 
 	local saved = ns.db.windows[info.name]
-	if ns.OffhandActive() then
+	if info.tip then frame:SetClampedToScreen(false) end
+	if ns.OffhandActive(frame) then
 		-- Offhand owns positions. Only undo the shift that rescaling causes.
 		if rescaled and x then ns.PlaceAt(frame, x, y) end
 	elseif saved and saved.x then
 		local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		local w = frame:GetWidth() * ratio
+		local w, h = frame:GetWidth() * ratio, frame:GetHeight() * ratio
 		-- Keep the title bar reachable.
 		local x = clamp(saved.x, 100 - w, UIParent:GetWidth() - 100)
-		local y = clamp(saved.y, 60, UIParent:GetHeight())
+		local low = info.tip and math.min(h, UIParent:GetHeight()) or 60
+		local y = clamp(saved.y, low, UIParent:GetHeight())
 		ns.PlaceAt(frame, x, y)
+	end
+
+	local alpha = saved and saved.alpha or 1
+	if alpha ~= 1 or info.faded then
+		frame:SetAlpha(alpha)
+		info.faded = alpha ~= 1
 	end
 
 	info.busy = false
@@ -130,13 +141,14 @@ local function HasOwnResize(frame, name)
 		or frame.ResizeButton or frame.ResizeHandle or frame.ResizeGrip or frame.resizeButton
 end
 
-function ns.Manage(frame)
+-- tip: an item window. Offhand does not keep the place of those, so this addon does.
+function ns.Manage(frame, tip)
 	if type(frame) ~= "table" or not frame.GetName or ns.windows[frame] then return end
 	if frame:IsForbidden() then return end
 	local name = frame:GetName()
-	if not name or SKIP[name] or HasOwnResize(frame, name) then return end
+	if not name or SKIP[name] or (not tip and HasOwnResize(frame, name)) then return end
 
-	ns.windows[frame] = { base = frame:GetScale(), name = name }
+	ns.windows[frame] = { base = tip and 1 or frame:GetScale(), name = name, tip = tip }
 	ns.CreateHandles(frame)
 	ns.LogManaged(name)
 	frame:HookScript("OnShow", ns.Apply)
@@ -147,7 +159,7 @@ function ns.Manage(frame)
 	end)
 	hooksecurefunc(frame, "SetPoint", function(self, ...)
 		ns.Log(self, "SetPoint", ...)
-		if ns.OffhandActive() then return end
+		if ns.OffhandActive(self) then return end
 		local info = ns.windows[self]
 		local saved = ns.db.windows[info.name]
 		if not info.busy and not info.dragging and saved and saved.x then ns.Apply(self) end
@@ -164,12 +176,14 @@ end
 function ns.ResetAll()
 	wipe(ns.db.windows)
 	for key, value in pairs(DEFAULTS) do ns.db[key] = value end
+	ns.db.tip = ns.defaultTip
 	for frame, info in pairs(ns.windows) do
 		if ns.Locked(frame) then pending[frame] = true
 		else frame:SetScale(info.base) end
 	end
 	ns.ApplyFonts()
 	ns.ApplyAll()
+	ns.ApplyTips()
 end
 
 local events = CreateFrame("Frame")
@@ -181,6 +195,11 @@ events:SetScript("OnEvent", function(_, event)
 		local fresh = type(BukLasuWindowsDB) ~= "table"
 		if fresh then BukLasuWindowsDB = {} end
 		ns.db = BukLasuWindowsDB
+		-- On a Steam Deck sized screen item windows start at their full, readable size.
+		local tall = 1440
+		if GetPhysicalScreenSize then tall = select(2, GetPhysicalScreenSize()) or tall end
+		ns.defaultTip = tall <= 800 and 1 or DEFAULTS.tip
+		if ns.db.tip == nil then ns.db.tip = ns.defaultTip end
 		for key, value in pairs(DEFAULTS) do
 			if ns.db[key] == nil then ns.db[key] = value end
 		end
@@ -195,7 +214,8 @@ events:SetScript("OnEvent", function(_, event)
 		ns.StartLog()
 		ns.ApplyFonts()
 		ManageKnown()
-		if ShowUIPanel then hooksecurefunc("ShowUIPanel", ns.Manage) end
+		ns.StartTips()
+		if ShowUIPanel then hooksecurefunc("ShowUIPanel", function(frame) ns.Manage(frame) end) end
 	elseif event == "ADDON_LOADED" then
 		if ns.db then ManageKnown() end
 	elseif event == "PLAYER_REGEN_ENABLED" and ns.db then

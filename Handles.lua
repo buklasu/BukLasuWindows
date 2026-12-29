@@ -15,9 +15,11 @@ local function StopDrag(frame)
 	if not info.dragging then return end
 	info.dragging = nil
 	info.ui:SetScript("OnUpdate", nil)
-	if ns.OffhandActive() then ns.OffhandDragEnd(frame, info.moved) end
+	if ns.OffhandActive(frame) then ns.OffhandDragEnd(frame, info.moved) end
 	info.moved = nil
 	ns.Apply(frame)
+	if info.tip then ns.ApplyTips() end
+	ns.RefreshBar()
 	ns.Glow(frame, info.hover)
 	info.text:Hide()
 end
@@ -37,7 +39,7 @@ end
 local function Place(frame, x, y)
 	local info = ns.windows[frame]
 	info.moved = true
-	if ns.OffhandActive() then
+	if ns.OffhandActive(frame) then
 		ns.Apply(frame)
 		info.busy = true
 		ns.PlaceAt(frame, x, y)
@@ -53,7 +55,7 @@ end
 local function StartDrag(frame, step)
 	local info = ns.windows[frame]
 	info.dragging = true
-	if ns.OffhandActive() then ns.OffhandDragBegin(frame) end
+	if ns.OffhandActive(frame) then ns.OffhandDragBegin(frame) end
 	info.ui:SetScript("OnUpdate", function()
 		if ns.Locked(frame) or not IsMouseButtonDown("LeftButton") then StopDrag(frame) return end
 		step()
@@ -79,6 +81,7 @@ local function StartResize(frame, dx, dy)
 	if not o then return end
 	local info = ns.windows[frame]
 	local saved = ns.Saved(info.name)
+	local by = info.tip and 1 or ns.db.size
 	local from = info.shown or 1
 	info.text:Show()
 	info.text:SetFormattedText("%d%%", from * 100 + 0.5)
@@ -89,7 +92,7 @@ local function StartResize(frame, dx, dy)
 		local px, py = dx * (cx - o.cx) / o.w, dy * (cy - o.cy) / o.h
 		local grow = (dx ~= 0 and dy ~= 0) and (px + py) / 2 or (px + py)
 		local scale = ns.FitScale(frame, from * (1 + grow))
-		saved.scale = scale / ns.db.size
+		saved.scale = scale / by
 		-- The opposite side stays where it is.
 		local k = scale / from
 		Place(frame, dx < 0 and o.x + o.w * (1 - k) or o.x, dy > 0 and o.y - o.h * (1 - k) or o.y)
@@ -98,9 +101,15 @@ end
 
 local function ResetScale(frame)
 	if ns.Locked(frame) then return end
-	local saved = ns.Saved(ns.windows[frame].name)
-	saved.scale = 1 / ns.db.size
-	ns.Apply(frame)
+	local info = ns.windows[frame]
+	if info.tip then
+		ns.Saved(info.name).scale = nil
+		ns.ApplyTips()
+	else
+		ns.Saved(info.name).scale = 1 / ns.db.size
+		ns.Apply(frame)
+	end
+	ns.RefreshBar()
 end
 
 function ns.Glow(frame, on)
@@ -114,6 +123,20 @@ local SIDES = {
 	{ 0, 1 }, { 0, -1 }, { -1, 0 }, { 1, 0 },
 	{ -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 },
 }
+
+-- With Offhand a game window is dragged by Offhand's own title grip, so ours only
+-- comes over it while Shift is held.
+function ns.UpdateTitle(frame)
+	ns.windows[frame].title:SetShown(not ns.OffhandActive(frame) or IsShiftKeyDown() and true or false)
+end
+
+local keys = CreateFrame("Frame")
+keys:RegisterEvent("MODIFIER_STATE_CHANGED")
+keys:SetScript("OnEvent", function()
+	for frame, info in pairs(ns.windows) do
+		if info.title and not info.dragging and frame:IsShown() then ns.UpdateTitle(frame) end
+	end
+end)
 
 function ns.CreateHandles(frame)
 	local info = ns.windows[frame]
@@ -145,22 +168,25 @@ function ns.CreateHandles(frame)
 	info.text:SetPoint("BOTTOM", 0, 14)
 	info.text:Hide()
 
-	-- With Offhand the window keeps Offhand's own title grip.
-	if not ns.OffhandActive() then
 	local title = CreateFrame("Frame", nil, ui)
 	title:SetAttribute("nodeignore", true)
-	title:SetPoint("TOPLEFT", 60, 0)
-	title:SetPoint("TOPRIGHT", -32, 0)
-	title:SetHeight(22)
+	if info.tip then
+		title:SetAllPoints() -- an item window is grabbed anywhere
+	else
+		title:SetPoint("TOPLEFT", 60, 0)
+		title:SetPoint("TOPRIGHT", -32, 0)
+		title:SetHeight(22)
+	end
 	title:EnableMouse(true)
 	title:SetScript("OnMouseDown", function(_, button)
-		if button == "LeftButton" then StartMove(frame) end
+		if button ~= "LeftButton" then return end
+		if IsShiftKeyDown() then ns.ToggleBar(frame) else StartMove(frame) end
 	end)
 	title:SetScript("OnMouseUp", function(_, button)
-		if button == "RightButton" then ns.ToggleSettings() else StopDrag(frame) end
+		if button == "RightButton" then ns.ToggleBar(frame) else StopDrag(frame) end
 	end)
 	info.title = title
-	end
+	ns.UpdateTitle(frame)
 
 	for i, side in ipairs(SIDES) do
 		local dx, dy = side[1], side[2]
@@ -172,6 +198,7 @@ function ns.CreateHandles(frame)
 		grip:SetScript("OnLeave", function() info.hover = false ns.Glow(frame, false) end)
 		grip:SetScript("OnMouseDown", function(self, button)
 			if button ~= "LeftButton" then return end
+			if IsShiftKeyDown() then ns.ToggleBar(frame) return end
 			local now = GetTime()
 			if self.last and now - self.last < 0.35 then
 				self.last = nil
@@ -188,6 +215,7 @@ function ns.CreateHandles(frame)
 	ui:SetScript("OnHide", function()
 		info.hover = false
 		StopDrag(frame)
+		ns.BarWindowHidden(frame)
 	end)
 	ns.UpdateHandles(frame)
 end
@@ -198,7 +226,9 @@ function ns.UpdateHandles(frame)
 	local px = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
 	local level = math.min(frame:GetFrameLevel() + 600, 9000)
 	ui:SetFrameLevel(level)
-	if info.title then info.title:SetFrameLevel(level + 1) end
+	info.title:SetFrameLevel(level + 1)
+	local close = info.tip and (frame.CloseButton or _G[info.name .. "CloseButton"] or _G.ItemRefCloseButton)
+	if close then close:SetFrameLevel(level + 10) end
 
 	for _, grip in ipairs(info.grips) do
 		local dx, dy = grip.dx, grip.dy
