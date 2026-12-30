@@ -8,7 +8,7 @@ ns.windows = {} -- [frame] = { base = original scale, name = frame name }
 -- Windows that fill the screen or have their own size logic.
 local SKIP = {
 	WorldMapFrame = true, GameMenuFrame = true, SettingsPanel = true,
-	InterfaceOptionsFrame = true, VideoOptionsFrame = true, AddonList = true,
+	InterfaceOptionsFrame = true, VideoOptionsFrame = true,
 	EditModeManagerFrame = true, CinematicFrame = true, MovieFrame = true,
 	HelpFrame = true, StoreFrame = true,
 	-- Moving or scaling these from an addon breaks parts of them.
@@ -20,6 +20,7 @@ local KNOWN = {
 	"CharacterFrame", "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame",
 	"SpellBookFrame", "SkillFrame", "ProfessionsFrame", "ProfessionsBookFrame",
 	"LFGParentFrame", -- Looking for Group
+	"AddonList",
 }
 
 local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false, tip = 0.7, tipArt = true, debug = false,
