@@ -21,7 +21,7 @@ local KNOWN = {
 	"LFGParentFrame", -- Looking for Group
 }
 
-local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false, tip = 0.7, tipArt = true }
+local DEFAULTS = { size = 1, font = 1, face = "game", outline = false, edge = false, tip = 0.7, tipArt = true, debug = false }
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 ns.clamp = clamp

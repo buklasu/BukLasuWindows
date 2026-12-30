@@ -1,10 +1,15 @@
--- Notes which addon moves or rescales a window. Saved with /reload, for finding conflicts.
+-- Notes which addon moves or rescales a window, for finding conflicts. Off until it is
+-- switched on in the settings; saved with /reload.
 local addon, ns = ...
 
 local LIMIT = 400
 local log
 
 function ns.StartLog()
+	if not ns.db.debug then
+		log, ns.db.log = nil, nil
+		return
+	end
 	log = { started = date("%Y-%m-%d %H:%M:%S"), offhand = ns.OffhandActive() }
 	ns.db.log = log
 end
