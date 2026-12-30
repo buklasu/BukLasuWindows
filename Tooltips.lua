@@ -44,6 +44,35 @@ local function Add(tip, linked)
 	arts[tip] = ns.Dress(tip, 0.34, "chat", ns.db.look)
 end
 
+-- Text keeps a dark outline, so the darker class colors stand out from the stone. EllesmereUI sets the
+-- font of every line each time a tooltip opens; the outline goes in there.
+local function Outline(EUI)
+	local set = EUI.SetFontFamily
+	if type(set) ~= "function" then return end
+	local ours = {}
+	for tip in pairs(arts) do
+		if tip:GetName() then ours[tip:GetName()] = true end
+	end
+	local known = setmetatable({}, { __mode = "k" }) -- [font string] = is it a line of one of these
+	EUI.SetFontFamily = function(line, file, size, flags, ...)
+		if line and known[line] == nil then
+			local name = line.GetName and line:GetName()
+			local tip = type(name) == "string" and (name:match("^(.+)TextLeft%d+$") or name:match("^(.+)TextRight%d+$"))
+			known[line] = tip and ours[tip] or false
+		end
+		if line and known[line] and ns.db.tipArt and (flags == nil or flags == "") then flags = "OUTLINE" end
+		return set(line, file, size, flags, ...)
+	end
+end
+
+-- EllesmereUI can show a player's class in the class color. On once; its own switch stays the user's.
+local function ClassLine()
+	local db = _G.EllesmereUIDB
+	if type(db) ~= "table" or ns.db.classLine then return end
+	ns.db.classLine = true
+	if db.tooltipClassLineColor == nil then db.tooltipClassLineColor = true end
+end
+
 function ns.StartTips()
 	-- Offhand sets these back to 100% every time they show, unless they are known to have a
 	-- size of their own. Tell it so.
@@ -71,6 +100,10 @@ function ns.StartTips()
 				if self:IsShown() and not info.dragging then ns.Apply(self) end
 			end)
 		end)
+	end
+	if type(_G.EllesmereUI) == "table" then
+		Outline(_G.EllesmereUI)
+		ClassLine()
 	end
 	ns.ApplyTips()
 end
