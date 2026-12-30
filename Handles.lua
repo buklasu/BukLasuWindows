@@ -1,8 +1,7 @@
 -- The invisible edges and the title strip that the mouse can grab.
 local _, ns = ...
 
-local EDGE, CORNER = 8, 18 -- on-screen thickness, whatever the window's scale
-local COLOR = { 1, 0.89, 0.63 }
+local COLOR = { 1, 0.89, 0.63 } -- until the settings are read
 
 local function Cursor()
 	local x, y = GetCursorPosition()
@@ -26,6 +25,7 @@ end
 
 -- Remember where the window stands before the first change.
 local function Begin(frame)
+	if ns.db.lock then return end
 	if ns.Locked(frame) then
 		UIErrorsFrame:AddMessage("This window can be changed after combat.", 1, 0.3, 0.3)
 		return
@@ -83,7 +83,7 @@ local function StartResize(frame, dx, dy)
 	local saved = ns.Saved(info.name)
 	local by = info.tip and 1 or ns.db.size
 	local from = info.shown or 1
-	info.text:Show()
+	info.text:SetShown(ns.db.percent)
 	info.text:SetFormattedText("%d%%", from * 100 + 0.5)
 	StartDrag(frame, function()
 		local cx, cy = Cursor()
@@ -91,7 +91,10 @@ local function StartResize(frame, dx, dy)
 		o.moved = true
 		local px, py = dx * (cx - o.cx) / o.w, dy * (cy - o.cy) / o.h
 		local grow = (dx ~= 0 and dy ~= 0) and (px + py) / 2 or (px + py)
-		local scale = ns.FitScale(frame, from * (1 + grow))
+		local want = from * (1 + grow)
+		local snap = ns.db.snap / 100
+		if snap > 0 then want = math.floor(want / snap + 0.5) * snap end
+		local scale = ns.FitScale(frame, want)
 		saved.scale = scale / by
 		-- The opposite side stays where it is.
 		local k = scale / from
@@ -114,9 +117,9 @@ end
 
 function ns.Glow(frame, on)
 	local info = ns.windows[frame]
-	local alpha = (on or info.dragging or ns.db.edge) and 1 or 0
-	for _, line in ipairs(info.lines) do line:SetAlpha(alpha * 0.45) end
-	for _, dot in ipairs(info.dots) do dot:SetAlpha(alpha * 0.8) end
+	local alpha = ((on and not ns.db.lock) or info.dragging or ns.edgesOn or ns.db.edge) and 1 or 0
+	for _, line in ipairs(info.lines) do line:SetAlpha(alpha * ns.db.edgeAlpha) end
+	for _, dot in ipairs(info.dots) do dot:SetAlpha(alpha * math.min(1, ns.db.edgeAlpha * 1.8)) end
 end
 
 local SIDES = {
@@ -180,7 +183,7 @@ function ns.CreateHandles(frame)
 	title:EnableMouse(true)
 	title:SetScript("OnMouseDown", function(_, button)
 		if button ~= "LeftButton" then return end
-		if IsShiftKeyDown() then ns.ToggleBar(frame) else StartMove(frame) end
+		if IsShiftKeyDown() and ns.db.bar then ns.ToggleBar(frame) else StartMove(frame) end
 	end)
 	title:SetScript("OnMouseUp", function(_, button)
 		if button == "RightButton" then ns.ToggleBar(frame) else StopDrag(frame) end
@@ -198,9 +201,9 @@ function ns.CreateHandles(frame)
 		grip:SetScript("OnLeave", function() info.hover = false ns.Glow(frame, false) end)
 		grip:SetScript("OnMouseDown", function(self, button)
 			if button ~= "LeftButton" then return end
-			if IsShiftKeyDown() then ns.ToggleBar(frame) return end
+			if IsShiftKeyDown() and ns.db.bar then ns.ToggleBar(frame) return end
 			local now = GetTime()
-			if self.last and now - self.last < 0.35 then
+			if ns.db.double and not ns.db.lock and self.last and now - self.last < 0.35 then
 				self.last = nil
 				ResetScale(frame)
 				return
@@ -233,7 +236,7 @@ function ns.UpdateHandles(frame)
 	for _, grip in ipairs(info.grips) do
 		local dx, dy = grip.dx, grip.dy
 		local corner = dx ~= 0 and dy ~= 0
-		local size = (corner and CORNER or EDGE) * px
+		local size = (corner and ns.db.grab + 10 or ns.db.grab) * px
 		grip:SetFrameLevel(level + (corner and 3 or 2))
 		grip:ClearAllPoints()
 		if corner then
@@ -252,13 +255,21 @@ function ns.UpdateHandles(frame)
 		end
 	end
 
+	local color = ns.db.edgeColor == "gold" and COLOR or ns.ACCENT[ns.db.edgeColor] or COLOR
 	for i, line in ipairs(info.lines) do
-		if i <= 2 then line:SetHeight(px) else line:SetWidth(px) end
+		if i <= 2 then line:SetHeight(px * ns.db.edgeWidth) else line:SetWidth(px * ns.db.edgeWidth) end
+		line:SetColorTexture(color[1], color[2], color[3], 1)
 	end
 	for i, dot in ipairs(info.dots) do
-		dot:SetSize(2 * px, 2 * px)
+		dot:SetColorTexture(color[1], color[2], color[3], 1)
+		dot:SetSize((1 + ns.db.edgeWidth) * px, (1 + ns.db.edgeWidth) * px)
 		dot:ClearAllPoints()
 		dot:SetPoint("BOTTOMRIGHT", (i == 2 and -9 or -4) * px, (i == 3 and 9 or 4) * px)
 	end
 	ns.Glow(frame, info.hover)
+end
+
+-- After a change of the edges in the settings.
+function ns.RefreshHandles()
+	for frame in pairs(ns.windows) do ns.UpdateHandles(frame) end
 end

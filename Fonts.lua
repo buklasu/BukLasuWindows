@@ -4,6 +4,9 @@ local addon, ns = ...
 ns.FACES = {
 	{ key = "game", label = "Game style" },
 	{ key = "clear", label = "Easy to read", file = "Interface\\AddOns\\" .. addon .. "\\fonts\\FiraSansCondensed-Medium.ttf" },
+	{ key = "arial", label = "Arial Narrow", file = "Fonts\\ARIALN.TTF" },
+	{ key = "morpheus", label = "Morpheus", file = "Fonts\\MORPHEUS.TTF" },
+	{ key = "skurri", label = "Skurri", file = "Fonts\\skurri.ttf" },
 }
 
 local STYLES = {
@@ -23,7 +26,7 @@ local touched = false
 
 function ns.ApplyFonts()
 	local db = ns.db
-	local changed = db.font ~= 1 or db.face ~= "game" or db.outline
+	local changed = db.font ~= 1 or db.face ~= "game" or db.line ~= "none" or db.quest ~= 1
 	-- With default settings the game's text is left completely alone.
 	if not changed and not touched then return end
 
@@ -47,8 +50,9 @@ function ns.ApplyFonts()
 		local flags = o[3]
 		-- Outlined dark text on parchment turns into blobs.
 		local parchment = name:find("^Quest") or name:find("^ItemText") or name:find("^MailText") or name:find("Black")
-		if db.outline and flags == "" and not parchment then flags = "OUTLINE" end
-		_G[name]:SetFont(file or o[1], o[2] * db.font, flags)
+		if db.line ~= "none" and flags == "" and not parchment then flags = db.line == "thick" and "THICKOUTLINE" or "OUTLINE" end
+		local paper = name:find("^Quest") or name:find("^ItemText") or name:find("^MailText")
+		_G[name]:SetFont(file or o[1], o[2] * db.font * (paper and db.quest or 1), flags)
 	end
 	touched = true
 end

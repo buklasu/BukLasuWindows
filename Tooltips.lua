@@ -8,10 +8,10 @@ local tips = {} -- [tooltip] = true: opened by a link, false: by the mouse
 local arts = {}
 
 local function Target(tip, linked)
-	local size = ns.db.tip
+	local size = ns.db.tip * (tip == GameTooltip and 1 or ns.db.cmp)
 	if linked then
 		local saved = ns.db.windows.ItemRefTooltip
-		size = saved and saved.scale or size
+		size = (saved and saved.scale or ns.db.tip) * ns.db.cmp
 	end
 	-- Some tooltips hang on another parent; the size on screen must be the same.
 	local parent = tip:GetParent()
@@ -29,7 +29,10 @@ end
 function ns.ApplyTips()
 	for tip in pairs(tips) do pcall(Scale, tip) end
 	if ItemRefTooltip and ns.windows[ItemRefTooltip] then ns.Apply(ItemRefTooltip) end
-	for _, art in pairs(arts) do art.SetShown(ns.db.tipArt) end
+	for _, art in pairs(arts) do
+		art.SetShown(ns.db.tipArt)
+		art.Look(ns.db.look)
+	end
 end
 
 local function Add(tip, linked)
@@ -38,7 +41,7 @@ local function Add(tip, linked)
 		tips[tip] = linked
 		tip:HookScript("OnShow", function(self) pcall(Scale, self) end)
 	end
-	arts[tip] = ns.Dress(tip, 0.34, "chat")
+	arts[tip] = ns.Dress(tip, 0.34, "chat", ns.db.look)
 end
 
 function ns.StartTips()

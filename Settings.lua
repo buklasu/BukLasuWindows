@@ -1,4 +1,4 @@
--- Small settings window: /bw, or "All windows" on the bar under a window.
+-- Small settings window, used without BukLasu Setup: /bw, or "All windows" on the bar under a window.
 local _, ns = ...
 
 local panel
@@ -22,16 +22,17 @@ local function Slider(text, y, key, lo, hi, apply)
 	rows[#rows + 1] = { refresh = s.Refresh }
 end
 
-local function Check(text, y, key, apply)
+local function Check(text, y, key, apply, own)
 	Label(panel, text, y)
 	local c = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	c:SetPoint("TOPLEFT", 160, y + 7)
 	c:SetSize(28, 28)
 	c:SetScript("OnClick", function(self)
-		ns.db[key] = self:GetChecked() and true or false
+		local on = self:GetChecked() and true or false
+		if own then own.set(on) else ns.db[key] = on end
 		apply()
 	end)
-	rows[#rows + 1] = { refresh = function() c:SetChecked(ns.db[key]) end }
+	rows[#rows + 1] = { refresh = function() c:SetChecked(own and own.get() or not own and ns.db[key]) end }
 end
 
 local function Button(text, width)
@@ -71,7 +72,9 @@ local function Create()
 	local face = Button("", 170)
 	face:SetPoint("TOPLEFT", 164, -158)
 	face:SetScript("OnClick", function()
-		ns.db.face = ns.db.face == "game" and "clear" or "game"
+		local at = 1
+		for i, f in ipairs(ns.FACES) do if f.key == ns.db.face then at = i end end
+		ns.db.face = ns.FACES[at % #ns.FACES + 1].key
 		ns.ApplyFonts()
 		Refresh()
 	end)
@@ -82,12 +85,14 @@ local function Create()
 	end }
 
 	Check("Stone item windows", -200, "tipArt", ns.ApplyTips)
-	Check("Text outline", -234, "outline", ns.ApplyFonts)
+	local outline = { get = function() return ns.db.line ~= "none" end, set = function(on) ns.db.line = on and "thin" or "none" end }
+	local function hide(id) return { get = function() return ns.GetSpot(id, "hide") end, set = function(on) ns.SetSpot(id, "hide", on) end } end
+	Check("Text outline", -234, "line", ns.ApplyFonts, outline)
 	Check("Show edges", -268, "edge", function()
 		for frame in pairs(ns.windows) do ns.Glow(frame) end
 	end)
-	Check("Hide game buffs", -302, "hideBuffs", ns.ApplyBuffs)
-	Check("Big warnings", -336, "bigWarnings", ns.ApplyWarnings)
+	Check("Hide game buffs", -302, "buffs", ns.ApplyExtras, hide("buffs"))
+	Check("Hide game debuffs", -336, "debuffs", ns.ApplyExtras, hide("debuffs"))
 	Check("Window log", -370, "debug", ns.StartLog)
 
 	local reset = Button("Reset everything", 170)
@@ -95,7 +100,9 @@ local function Create()
 	reset:SetScript("OnClick", function() ns.ResetAll() Refresh() end)
 end
 
+-- With BukLasu Setup everything is in the big menu; this small window is for when it is missing.
 function ns.ToggleSettings()
+	if BukLasuMenu then BukLasuMenu.Open("windows") return end
 	if not panel then Create() end
 	panel:SetShown(not panel:IsShown())
 end
