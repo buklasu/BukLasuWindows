@@ -38,7 +38,7 @@ local function Add(tip, linked)
 		tips[tip] = linked
 		tip:HookScript("OnShow", function(self) pcall(Scale, self) end)
 	end
-	arts[tip] = ns.Dress(tip, 0.34)
+	arts[tip] = ns.Dress(tip, 0.34, "chat")
 end
 
 function ns.StartTips()

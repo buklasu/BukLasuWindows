@@ -13,9 +13,12 @@ local CORNERS = {
 local function hidden(v) return issecretvalue and issecretvalue(v) end
 
 -- most: how large the bronze may get. Small windows get finer metal.
+-- like: "chat" gives the stone the look it has in the chat window: a little see-through, lighter,
+-- without the dark edge. A solid one reads as plain black on something as small as a tooltip.
 -- Returns the pieces, so the look can be switched on and off.
-function ns.Dress(frame, most)
+function ns.Dress(frame, most, like)
 	local art = { on = true }
+	local chat = like == "chat"
 	-- Just above the plain fill other addons put on tooltips.
 	local back = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
 	back:SetTexture(M .. "stone")
@@ -23,6 +26,29 @@ function ns.Dress(frame, most)
 	local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
 	shade:SetTexture(M .. "shade")
 	shade:SetAllPoints()
+	local light, plain
+	if chat then
+		back:SetAlpha(0.9)
+		shade:Hide()
+		light = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+		light:SetTexture(M .. "stone")
+		light:SetAllPoints()
+		light:SetBlendMode("ADD")
+		light:SetAlpha(0.3)
+	end
+	-- The plain fill below would show through as black. It is made with the tooltip's first line-up.
+	local function clear()
+		if not chat then return end
+		if not plain then
+			for _, t in ipairs({ frame:GetRegions() }) do
+				if t ~= back and t:IsObjectType("Texture") then
+					local layer, level = t:GetDrawLayer()
+					if layer == "BACKGROUND" and level == -8 then plain = t end
+				end
+			end
+		end
+		if plain then plain:SetAlpha(art.on and 0 or 1) end
+	end
 
 	local rim = CreateFrame("Frame", nil, frame)
 	rim.ignoreInLayout = true
@@ -49,7 +75,14 @@ function ns.Dress(frame, most)
 		local w, h = frame:GetSize()
 		if hidden(w) or hidden(h) or not w or w < 1 or h < 1 then return end
 		local side = math.max(w, h)
-		back:SetTexCoord(0, w / side, 0, h / side)
+		if chat then
+			local all = math.max(side, 540) -- the stone's own size, as the chat shows it
+			back:SetTexCoord(0, w / all, 0, h / all)
+			light:SetTexCoord(0, w / all, 0, h / all)
+			clear()
+		else
+			back:SetTexCoord(0, w / side, 0, h / side)
+		end
 		rim:SetFrameLevel(math.min(frame:GetFrameLevel() + 30, 9000))
 		local s = math.max(0.12, math.min(most, math.min(w, h) / 300))
 		if last == s then return end
@@ -77,7 +110,9 @@ function ns.Dress(frame, most)
 	art.Fit = function() if art.on then pcall(fit) end end
 	art.SetShown = function(on)
 		art.on = on
-		back:SetShown(on) shade:SetShown(on) rim:SetShown(on)
+		back:SetShown(on) shade:SetShown(on and not chat) rim:SetShown(on)
+		if light then light:SetShown(on) end
+		if not on then pcall(clear) end
 		art.Fit()
 	end
 	frame:HookScript("OnSizeChanged", art.Fit)
