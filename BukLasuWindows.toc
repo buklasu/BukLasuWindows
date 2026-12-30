@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cff73b8ffWindows|r |cffffd100BukLasu|r
 ## Notes: Move and resize game and item windows. Shift + left click a title bar for sliders. Bigger, clearer text. /bw
-## Version: v1.2.1
+## Version: v1.3.0
 ## Author: BukLasu
 ## OptionalDeps: Offhand
 ## SavedVariables: BukLasuWindowsDB
@@ -14,4 +14,5 @@ Style.lua
 Handles.lua
 Bar.lua
 Tooltips.lua
+Extras.lua
 Settings.lua

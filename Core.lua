@@ -177,6 +177,7 @@ function ns.ResetAll()
 	wipe(ns.db.windows)
 	for key, value in pairs(DEFAULTS) do ns.db[key] = value end
 	ns.db.tip = ns.defaultTip
+	ns.db.hideBuffs, ns.db.bigWarnings = ns.onDeck, ns.onDeck
 	for frame, info in pairs(ns.windows) do
 		if ns.Locked(frame) then pending[frame] = true
 		else frame:SetScale(info.base) end
@@ -184,6 +185,7 @@ function ns.ResetAll()
 	ns.ApplyFonts()
 	ns.ApplyAll()
 	ns.ApplyTips()
+	ns.ApplyExtras()
 end
 
 local events = CreateFrame("Frame")
@@ -200,6 +202,9 @@ events:SetScript("OnEvent", function(_, event)
 		if GetPhysicalScreenSize then tall = select(2, GetPhysicalScreenSize()) or tall end
 		ns.defaultTip = tall <= 800 and 1 or DEFAULTS.tip
 		if ns.db.tip == nil then ns.db.tip = ns.defaultTip end
+		ns.onDeck = tall <= 800
+		if ns.db.hideBuffs == nil then ns.db.hideBuffs = ns.onDeck end
+		if ns.db.bigWarnings == nil then ns.db.bigWarnings = ns.onDeck end
 		for key, value in pairs(DEFAULTS) do
 			if ns.db[key] == nil then ns.db[key] = value end
 		end
@@ -215,6 +220,7 @@ events:SetScript("OnEvent", function(_, event)
 		ns.ApplyFonts()
 		ManageKnown()
 		ns.StartTips()
+		ns.ApplyExtras()
 		if ShowUIPanel then hooksecurefunc("ShowUIPanel", function(frame) ns.Manage(frame) end) end
 	elseif event == "ADDON_LOADED" then
 		if ns.db then ManageKnown() end

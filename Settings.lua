@@ -43,7 +43,7 @@ end
 
 local function Create()
 	panel = CreateFrame("Frame", "BukLasuWindowsSettings", UIParent)
-	panel:SetSize(400, 414)
+	panel:SetSize(400, 482)
 	panel:SetPoint("CENTER")
 	panel:SetFrameStrata("DIALOG")
 	ns.Dress(panel, 0.5)
@@ -86,7 +86,9 @@ local function Create()
 	Check("Show edges", -268, "edge", function()
 		for frame in pairs(ns.windows) do ns.Glow(frame) end
 	end)
-	Check("Window log", -302, "debug", ns.StartLog)
+	Check("Hide game buffs", -302, "hideBuffs", ns.ApplyBuffs)
+	Check("Big warnings", -336, "bigWarnings", ns.ApplyWarnings)
+	Check("Window log", -370, "debug", ns.StartLog)
 
 	local reset = Button("Reset everything", 170)
 	reset:SetPoint("BOTTOM", 0, 26)
